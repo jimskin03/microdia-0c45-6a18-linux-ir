@@ -9,6 +9,7 @@
 | Frames very dark | Use `convert f.pgm -auto-level out.png`; compare even and odd frames |
 | Other quirks | `scripts/test_uvc_quirks.sh` sweeps 0x8000, 0xa000, 0x8102, 0xa182 and keeps logs |
 | `usbfs_ir_stream.py` errors | Diagnostic only. Needs `sudo`, stop other camera users, run with `--help` |
+| Howdy: `image too dark` after every boot, but streaming works | IR emitter is off (XU4 CS6 byte 2 must be `02`). `sudo scripts/install_fix.sh` installs `microdia-ir-emitter`, a udev rule and systemd units (boot + resume). Check `journalctl -b -u 'microdia-ir-emitter@*'`. Note: the udev rule must match via `ENV{ID_USB_*}`; combining `ATTRS{idVendor}` with `KERNELS=="*:1.2"` never matches because they sit on different parent devices |
 | Privacy shutter | Make sure it is open (`privacy=0`) |
 
 Report results with `lsusb -v -d 0c45:6a18`, `dmesg | grep -i uvc` and kernel version in the repo issues.

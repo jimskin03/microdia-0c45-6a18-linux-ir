@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""Enable the IR emitter on the Microdia 0c45:6a18 IR camera (face-auth mode).
+
+Sets XU4 CS6 byte 2 = 2 (FACE_AUTHENTICATION, alternating IR-emitter frames),
+preserving all other bytes of CS6. Only Unit 4 / Selector 6 is ever written,
+and only after GET_LEN == 9 and GET_INFO shows the SET bit. CS9 is untouched.
+The setting persists across stream open/close until the device loses power.
+"""
+import ctypes, fcntl, glob, os, sys, time
+
+XU_UNIT, XU_CS6 = 4, 6
+GET_CUR, GET_LEN, GET_INFO, SET_CUR = 0x81, 0x85, 0x86, 0x01
+MODE = 2
+
+class Q(ctypes.Structure):
+    _fields_ = [("unit", ctypes.c_uint8), ("selector", ctypes.c_uint8),
+                ("query", ctypes.c_uint8), ("size", ctypes.c_uint16),
+                ("data", ctypes.POINTER(ctypes.c_uint8))]
+
+def _ioc(d, t, nr, size):
+    return (d << 30) | (size << 16) | (ord(t) << 8) | nr
+UVCIOC_CTRL_QUERY = _ioc(3, "u", 0x21, ctypes.sizeof(Q))
+assert UVCIOC_CTRL_QUERY == 0xC0107521
+
+def xu(fd, req, data_or_len):
+    if req == SET_CUR:
+        raw = bytes(data_or_len); buf = (ctypes.c_uint8 * len(raw)).from_buffer_copy(raw); size = len(raw)
+    else:
+        size = int(data_or_len); buf = (ctypes.c_uint8 * size)()
+    q = Q(XU_UNIT, XU_CS6, req, size, ctypes.cast(buf, ctypes.POINTER(ctypes.c_uint8)))
+    fcntl.ioctl(fd, UVCIOC_CTRL_QUERY, q)
+    return bytes(buf)
+
+def find_ir_node():
+    for node in sorted(glob.glob("/dev/video*")):
+        name = os.path.basename(node)
+        try:
+            dev = os.path.realpath(f"/sys/class/video4linux/{name}/device")
+        except OSError:
+            continue
+        vid = pid = None
+        d = dev
+        for _ in range(4):
+            if os.path.exists(os.path.join(d, "idVendor")):
+                vid = open(os.path.join(d, "idVendor")).read().strip()
+                pid = open(os.path.join(d, "idProduct")).read().strip()
+                break
+            d = os.path.dirname(d)
+        if (vid, pid) != ("0c45", "6a18"):
+            continue
+        idx = open(f"/sys/class/video4linux/{name}/index").read().strip()
+        if idx == "0" and ":1.2" in os.path.basename(dev):
+            return node
+    return None
+
+def main():
+    node = sys.argv[1] if len(sys.argv) > 1 else None
+    for attempt in range(10):
+        node = node or find_ir_node()
+        if node and os.path.exists(node):
+            break
+        node = None
+        time.sleep(0.5)
+    if not node:
+        print("microdia-ir-emitter: IR node not found", file=sys.stderr); return 1
+    # Retry: right after boot/resume the camera may not accept XU requests yet.
+    for attempt in range(15):
+        try:
+            return apply(node)
+        except OSError as e:
+            print(f"microdia-ir-emitter: attempt {attempt+1} failed: {e}", file=sys.stderr)
+            time.sleep(1)
+    return 4
+
+def apply(node):
+    fd = os.open(node, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        ln = xu(fd, GET_LEN, 2)
+        if (ln[0] | (ln[1] << 8)) != 9:
+            print("microdia-ir-emitter: unexpected XU4 CS6 length, aborting", file=sys.stderr); return 2
+        if not (xu(fd, GET_INFO, 1)[0] & 0x02):
+            print("microdia-ir-emitter: XU4 CS6 not settable, aborting", file=sys.stderr); return 2
+        cur = xu(fd, GET_CUR, 9)
+        if cur[2] == MODE:
+            print(f"microdia-ir-emitter: {node} already in IR mode [{cur.hex(' ')}]"); return 0
+        new = bytearray(cur); new[2] = MODE
+        xu(fd, SET_CUR, bytes(new))
+        after = xu(fd, GET_CUR, 9)
+        print(f"microdia-ir-emitter: {node} XU4 CS6 [{cur.hex(' ')}] -> [{after.hex(' ')}]")
+        return 0 if after[2] == MODE else 3
+    finally:
+        os.close(fd)
+
+if __name__ == "__main__":
+    sys.exit(main())

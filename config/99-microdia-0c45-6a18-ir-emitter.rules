@@ -1,0 +1,4 @@
+# Enable the IR emitter (XU4 CS6 face-auth mode) via a systemd unit (logged, retried).
+# Match via usb_id properties (from 60-persistent-v4l.rules) because udev cannot
+# combine ATTRS{idVendor} (USB device 3-6) and KERNELS=="*:1.2" (USB interface 3-6:1.2) in one rule.
+ACTION=="add|change", SUBSYSTEM=="video4linux", ATTR{index}=="0", ENV{ID_USB_VENDOR_ID}=="0c45", ENV{ID_USB_MODEL_ID}=="6a18", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="systemd", ENV{SYSTEMD_WANTS}+="microdia-ir-emitter@%k.service"

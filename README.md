@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Status: solved with a workaround, hardware-verified on a Dell Latitude 7420.**
 > The `-71` (`-EPROTO`) isochronous errors and 0-byte reads on `/dev/video2` were caused by **USB autosuspend** of the camera. Setting `uvcvideo quirks=0x8000` (`UVC_QUIRK_DISABLE_AUTOSUSPEND`) gave 10/10 full 640x360 GREY frames (230,400 bytes each, 0 errors).
-> Install: `sudo scripts/install_fix.sh`. Full guide: [docs/SOLUTION.md](docs/SOLUTION.md), troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+> Install: `sudo scripts/install_fix.sh` (also installs the IR emitter enabler, needed for Howdy; hardware-verified across reboot). Full guide: [docs/SOLUTION.md](docs/SOLUTION.md), troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 > Not yet verified: the usbfs streamer (`scripts/usbfs_ir_stream.py`) after its latest fix, and the PROBE/MSXU hunks in the reference patch. The sections below are the original investigation; the "ruled out" `quirks=0x80` test did not cover autosuspend.
 
 The RGB camera of the same USB device works fine on Linux, and RGB face unlock with Howdy works. Only the IR stream fails.

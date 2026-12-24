@@ -1,0 +1,7 @@
+[Unit]
+Description=Enable IR emitter on Microdia 0c45:6a18 (%I)
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/microdia-ir-emitter /dev/%I
