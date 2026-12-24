@@ -1,0 +1,14 @@
+# Troubleshooting
+
+| Problem | Check / action |
+|---|---|
+| Still 0 bytes, `-71` in `dmesg` | `cat /sys/module/uvcvideo/parameters/quirks` must show `0x8000` (or include that bit). Reload: `sudo modprobe -r uvcvideo && sudo modprobe uvcvideo` |
+| Quirk not applied after reboot | `uvcvideo` loaded from initramfs: `sudo update-initramfs -u`. Check `/etc/modprobe.d/uvcvideo-0c45-6a18.conf` |
+| Autosuspend still on | `cat /sys/bus/usb/devices/*/power/control` for the 0c45:6a18 device should be `on` (udev rule) |
+| Frames are all black | IR emitter not enabled. Run `v4l2_ir_capture.py --ir-mode 2 --metadata 1`; unlit frames in mode 2 are expected to be dark |
+| Frames very dark | Use `convert f.pgm -auto-level out.png`; compare even and odd frames |
+| Other quirks | `scripts/test_uvc_quirks.sh` sweeps 0x8000, 0xa000, 0x8102, 0xa182 and keeps logs |
+| `usbfs_ir_stream.py` errors | Diagnostic only. Needs `sudo`, stop other camera users, run with `--help` |
+| Privacy shutter | Make sure it is open (`privacy=0`) |
+
+Report results with `lsusb -v -d 0c45:6a18`, `dmesg | grep -i uvc` and kernel version in the repo issues.

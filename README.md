@@ -1,11 +1,10 @@
-> **FIXED (hardware-verified, Dell Latitude 7420):** the IR stream failed because of USB autosuspend. `options uvcvideo quirks=0x8000` (`UVC_QUIRK_DISABLE_AUTOSUSPEND`) gives 10/10 full 640x360 GREY frames. Install with `sudo scripts/install_fix.sh` (modprobe option + udev `power/control=on`). The earlier `quirks=0x80` test did not cover autosuspend. The usbfs streamer and the PROBE/MSXU hunks in the reference patch remain unverified.
-
-# Microdia `0c45:6a18` IR camera on Linux: known unsolved issue
+# Microdia `0c45:6a18` IR camera on Linux: fixed (autosuspend workaround)
 
 > [!IMPORTANT]
-> **Status: known, unsolved issue. Looking for a solution.**
-> The IR camera of the Microdia `Integrated_Webcam_FHD` (`0c45:6a18`) on the Dell Latitude 7420 does not deliver any frames on Linux. It always returns **0 bytes**, and the kernel logs `uvcvideo: USB isochronous frame lost (-71)` (`-EPROTO`) for every packet.
-> **The most useful thing anyone can contribute is a bare-metal Windows USBPcap/Wireshark capture** from a machine with this camera where Windows Hello shows a working IR preview. A `uvcvideo` / `xhci_hcd` fix or quirk that resolves the `-71` errors would also be very welcome. See [How you can help](#how-you-can-help).
+> **Status: solved with a workaround, hardware-verified on a Dell Latitude 7420.**
+> The `-71` (`-EPROTO`) isochronous errors and 0-byte reads on `/dev/video2` were caused by **USB autosuspend** of the camera. Setting `uvcvideo quirks=0x8000` (`UVC_QUIRK_DISABLE_AUTOSUSPEND`) gave 10/10 full 640x360 GREY frames (230,400 bytes each, 0 errors).
+> Install: `sudo scripts/install_fix.sh`. Full guide: [docs/SOLUTION.md](docs/SOLUTION.md), troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+> Not yet verified: the usbfs streamer (`scripts/usbfs_ir_stream.py`) after its latest fix, and the PROBE/MSXU hunks in the reference patch. The sections below are the original investigation; the "ruled out" `quirks=0x80` test did not cover autosuspend.
 
 The RGB camera of the same USB device works fine on Linux, and RGB face unlock with Howdy works. Only the IR stream fails.
 
@@ -164,15 +163,12 @@ All new Python tools use only the Python 3 standard library and strictly limit X
 
 ## How you can help
 
-1. **Bare-metal Windows USBPcap/Wireshark trace** from a machine with `0c45:6a18` where Windows Hello (or the Windows Camera app in IR mode) shows a **working IR preview**. Booting a temporary Windows-to-Go USB stick is enough; the Linux installation does not need to be touched. Please also say whether the IR preview actually showed an image.
-2. **Any `uvcvideo` / `xhci_hcd` quirk, patch, or workaround** that resolves the `-71` (`-EPROTO`) errors on endpoint `0x82`.
-3. Confirmation from other `0c45:6a18` owners of whether the IR camera works or fails for them, on Linux or Windows.
+- Report whether `quirks=0x8000` fixes your `0c45:6a18` camera (other laptops/kernels) in an issue.
+- Help upstream the one-line `uvc_ids` quirk entry to linux-media.
 
-Please open an issue or pull request here with findings.
+## Workaround / fix
 
-## Current workaround
-
-Use RGB face unlock on `/dev/video0` with [Howdy](https://github.com/boltgolt/howdy), which works on this laptop.
+See [docs/SOLUTION.md](docs/SOLUTION.md). RGB face unlock with [Howdy](https://github.com/boltgolt/howdy) on `/dev/video0` always worked.
 
 ## Related upstream links
 
