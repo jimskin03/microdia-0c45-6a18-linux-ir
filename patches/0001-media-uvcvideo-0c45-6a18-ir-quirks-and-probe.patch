@@ -1,0 +1,81 @@
+From: microdia-0c45-6a18-linux-ir contributors <devnull@example.com>
+Subject: [PATCH] media: uvcvideo: Add quirks and MSXU probe handling for Microdia 0c45:6a18
+
+Reference patch (pending bare-metal hardware verification on Dell Latitude 7420)
+against mainline Linux drivers/media/usb/uvc/:
+
+1. Add USB ID 0c45:6a18 (Microdia Integrated_Webcam_FHD) with
+   UVC_QUIRK_DISABLE_AUTOSUSPEND | UVC_QUIRK_PROBE_DEF | UVC_QUIRK_PROBE_MINMAX.
+   During native Linux testing, uvcvideo enabled autosuspend 2s after probe
+   while usbfs (which never autosuspended) armed Endpoint 0x82 without -71
+   (-EPROTO) errors.
+
+2. In uvc_fixup_video_ctrl(), avoid clamping device-reported
+   dwMaxVideoFrameSize down to frame->dwMaxVideoFrameBufferSize on uncompressed
+   streams when UVC_QUIRK_MSXU_META is set and the reported size is at least as
+   large as the descriptor value (so MSXU metadata trailers are preserved).
+
+3. In uvc_video_start_streaming(), run uvc_probe_video() before
+   uvc_commit_video() when UVC_QUIRK_MSXU_META is set, preventing a cold
+   VS_COMMIT_CONTROL after uvc_meta_detect_msxu() toggled CS9 without a
+   preceding VS_PROBE_CONTROL negotiation.
+
+---
+ drivers/media/usb/uvc/uvc_driver.c |  5 +++++
+ drivers/media/usb/uvc/uvc_video.c  | 18 +++++++++++++++---
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/media/usb/uvc/uvc_driver.c b/drivers/media/usb/uvc/uvc_driver.c
+index 000000000000..111111111111 100644
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -2685,6 +2685,11 @@ static const struct usb_device_id uvc_ids[] = {
+ 	/* Sonix Technology Co. Ltd. - 292A IPC AR0330 */
+ 	{ USB_DEVICE_AND_INTERFACE_INFO(0x0c45, 0x6366, USB_CLASS_VIDEO, 1, 0),
+ 	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_MJPEG_NO_EOF) },
++	/* Microdia Integrated_Webcam_FHD (Dell Latitude 7420/7330/7430) */
++	{ USB_DEVICE_AND_INTERFACE_INFO(0x0c45, 0x6a18, USB_CLASS_VIDEO, 1, 0),
++	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_DISABLE_AUTOSUSPEND |
++						 UVC_QUIRK_PROBE_DEF |
++						 UVC_QUIRK_PROBE_MINMAX) },
+ 	/* MT6227 */
+ 	{ USB_DEVICE_AND_INTERFACE_INFO(0x0e8d, 0x0004, USB_CLASS_VIDEO, 1, 0),
+ 	  .driver_info		= UVC_INFO_QUIRK(UVC_QUIRK_PROBE_MINMAX |
+diff --git a/drivers/media/usb/uvc/uvc_video.c b/drivers/media/usb/uvc/uvc_video.c
+index 222222222222..333333333333 100644
+--- a/drivers/media/usb/uvc/uvc_video.c
++++ b/drivers/media/usb/uvc/uvc_video.c
+@@ -211,9 +211,11 @@ static void uvc_fixup_video_ctrl(struct uvc_streaming *stream,
+ 	if (frame == NULL)
+ 		return;
+ 
+-	if (!(format->flags & UVC_FMT_FLAG_COMPRESSED) ||
+-	     (ctrl->dwMaxVideoFrameSize == 0 &&
+-	      stream->dev->uvc_version < 0x0110))
++	if ((!(format->flags & UVC_FMT_FLAG_COMPRESSED) &&
++	     !((stream->dev->quirks & UVC_QUIRK_MSXU_META) &&
++	       ctrl->dwMaxVideoFrameSize >= frame->dwMaxVideoFrameBufferSize)) ||
++	    (ctrl->dwMaxVideoFrameSize == 0 &&
++	     stream->dev->uvc_version < 0x0110))
+ 		ctrl->dwMaxVideoFrameSize =
+ 			frame->dwMaxVideoFrameBufferSize;
+ 
+@@ -2339,6 +2341,16 @@ int uvc_video_start_streaming(struct uvc_streaming *stream)
+ 	if (ret < 0)
+ 		return ret;
+ 
++	/*
++	 * Some cameras with MSXU metadata enabled (e.g. Microdia 0c45:6a18)
++	 * require an active VS_PROBE negotiation before VS_COMMIT_CONTROL.
++	 */
++	if (stream->dev->quirks & UVC_QUIRK_MSXU_META) {
++		ret = uvc_probe_video(stream, &stream->ctrl);
++		if (ret < 0)
++			goto error_commit;
++	}
++
+ 	/* Commit the streaming parameters. */
+ 	ret = uvc_commit_video(stream, &stream->ctrl);
+ 	if (ret < 0)
+-- 
+2.43.0
