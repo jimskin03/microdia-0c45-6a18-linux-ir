@@ -844,10 +844,10 @@ def discard_urb(fd: int, m: ManagedUrb) -> None:
 
 
 def reap_one_ndelay(fd: int) -> Optional[int]:
-    ptr = ctypes.c_void_p()
+    buf = bytearray(ctypes.sizeof(ctypes.c_void_p))
     try:
-        fcntl.ioctl(fd, USBDEVFS_REAPURBNDELAY, ptr)
-        return ptr.value
+        fcntl.ioctl(fd, USBDEVFS_REAPURBNDELAY, buf, True)
+        return struct.unpack("P", bytes(buf))[0] or None
     except OSError as e:
         if e.errno in (errno.EAGAIN, errno.EINTR):
             return None

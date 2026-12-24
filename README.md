@@ -1,3 +1,5 @@
+> **FIXED (hardware-verified, Dell Latitude 7420):** the IR stream failed because of USB autosuspend. `options uvcvideo quirks=0x8000` (`UVC_QUIRK_DISABLE_AUTOSUSPEND`) gives 10/10 full 640x360 GREY frames. Install with `sudo scripts/install_fix.sh` (modprobe option + udev `power/control=on`). The earlier `quirks=0x80` test did not cover autosuspend. The usbfs streamer and the PROBE/MSXU hunks in the reference patch remain unverified.
+
 # Microdia `0c45:6a18` IR camera on Linux: known unsolved issue
 
 > [!IMPORTANT]
